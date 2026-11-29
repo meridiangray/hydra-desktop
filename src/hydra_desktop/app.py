@@ -21,7 +21,8 @@ from hydra_desktop import look as desktop_look, new as desktop_new, profile as d
 from hydra.machine import userdirs, profile
 from hydra.build import freshness, run as archive_build, rebuilder, gencache
 from hydra.sources import sourcetitle
-from hydra.archive import layout, resources, history, collmeta, writelock
+from hydra.archive import layout, resources, collmeta, writelock
+from hydra.archive.history import store as history, branches, saves, savedialog
 from hydra_desktop.home import render_home
 from hydra.universe import build as ubuild
 from hydra.wiki import site
@@ -228,7 +229,7 @@ class Desktop:
                 ubuild.build(root, progress=meter.measured)
             meter.phase("Starting reader")
             wiki, reader = site.serve(root, port=0, host="127.0.0.1", theme=self.theme,
-                                      writable=not view)        # a pack opens as a throwaway copy: no decisions
+                                      writable=not view, build=not behind)   # a stale open stays on its last build; a pack opens as a throwaway copy: no decisions
             worker = threading.Thread(target=wiki.serve_forever, name="hydra-wiki", daemon=True)
             worker.start()
         except BaseException:
@@ -311,22 +312,22 @@ class Desktop:
         return self.current if self.current and not self.view and self.wiki else None
 
     def pending(self, brief=False) -> dict:
-        """What the Save dialog shows (`history.plan`, the author and whether this machine signs), or, brief, only
+        """What the Save dialog shows (`savedialog.plan`, the author and whether this machine signs), or, brief, only
         whether the dot is lit: steps since the last save, or a save that left changes out."""
         root = self.save_root()
         if not root or not history.enabled(root):
             return {"dirty": False, "writable": False}
         if brief:
-            top, last = history.head(root)[1], history.last_save(root)
+            top, last = history.head(root)[1], saves.last_save(root)
             moved = bool(top) and (not last or history.snap(root, top)["files"] != history.snap(root, last)["files"])
-            return {"dirty": moved or history.held_open(root), "writable": True}     # a discard back to the save leaves nothing
-        data = history.plan(root)
+            return {"dirty": moved or savedialog.held_open(root), "writable": True}     # a discard back to the save leaves nothing
+        data = savedialog.plan(root)
         for c in data["collections"]:
             c["title"] = collmeta.collection_title(root, c["name"])
         for r in data["sources"]:
             r["label"] = sourcetitle.scrub(r["label"]) or r["label"]       # a scraped title's UI words left out
         return {**data, "writable": True, "author": self.author(root),
-                "signing": history.signing_config(self.settings) is not None,
+                "signing": saves.signing_config(self.settings) is not None,
                 "tags": sorted(history.tags(root))}
 
     @staticmethod
@@ -345,10 +346,10 @@ class Desktop:
         picked = data.get("entities")
         entities = None
         if isinstance(picked, list) and "hold" not in data:       # the first dialog: what the save says it covers
-            pending = history.since_last_save(root)
+            pending = saves.since_last_save(root)
             keep = {(str(k[0]), str(k[1])) for k in picked if isinstance(k, list) and len(k) == 2}
             entities = [e for e in pending["entities"] if (e["path"], e["id"]) in keep]
-        cfg = history.signing_config(self.settings) if data.get("sign") is True else None
+        cfg = saves.signing_config(self.settings) if data.get("sign") is True else None
         if data.get("sign") is True and not cfg:
             raise ValueError("Signing is not set up on this machine")
         tag = str(data.get("tag") or "").strip()
@@ -357,10 +358,10 @@ class Desktop:
         if tag and tag in history.tags(root):
             raise ValueError(f"Version {tag} exists")
         who = str(data.get("author") or "").strip()[:200] or self.author(root) or "unknown"
-        sid = history.save(root, str(data.get("message") or ""), str(data.get("description") or "")[:4000], entities,
+        sid = saves.save(root, str(data.get("message") or ""), str(data.get("description") or "")[:4000], entities,
                            sign=cfg, who=who, hold=data.get("hold") if isinstance(data.get("hold"), dict) else None)
         if tag:
-            history.tag(root, tag, sid)
+            branches.tag(root, tag, sid)
         return {"ok": True, "id": sid}
 
     def history_get(self, route: str, query: dict) -> dict:
@@ -370,10 +371,10 @@ class Desktop:
         if not root:
             raise ValueError("No archive is open for writing")
         if route == "diff":
-            return history.record_diff(root, query.get("path", ""), query.get("id", ""))
+            return savedialog.record_diff(root, query.get("path", ""), query.get("id", ""))
         if route == "restore":
-            return history.restore_preview(root, query.get("at", ""))
-        rows = history.recent(root, 13)
+            return savedialog.restore_preview(root, query.get("at", ""))
+        rows = savedialog.recent(root, 13)
         return {"saves": rows[:12], "more": len(rows) > 12}
 
     def history_post(self, route: str, data: dict) -> dict:
@@ -387,20 +388,20 @@ class Desktop:
         if route == "discard":
             files = data.get("files")
             rid = data.get("id")
-            return {"ok": True, **history.discard(root, data.get("path"), None if rid is None else str(rid),
+            return {"ok": True, **savedialog.discard(root, data.get("path"), None if rid is None else str(rid),
                                                   files if isinstance(files, list) else None, who=who)}
         if route == "restore":
             if data.get("confirm") is not True:
-                return history.restore_preview(root, str(data.get("at") or ""))
-            return {"ok": True, **history.restore_to(root, str(data.get("at") or ""), who=who)}
+                return savedialog.restore_preview(root, str(data.get("at") or ""))
+            return {"ok": True, **savedialog.restore_to(root, str(data.get("at") or ""), who=who)}
         if route == "tag":
             name = str(data.get("name") or "").strip()
-            return {"ok": True, "id": history.tag(root, name, str(data.get("at") or "") or None), "name": name}
+            return {"ok": True, "id": branches.tag(root, name, str(data.get("at") or "") or None), "name": name}
         if route == "amend":
             desc = data.get("description")
-            return {"ok": True, **history.amend(root, str(data.get("message") or ""),
+            return {"ok": True, **savedialog.amend(root, str(data.get("message") or ""),
                                                 desc[:4000] if isinstance(desc, str) else None,
-                                                sign=history.signing_config(self.settings))}
+                                                sign=saves.signing_config(self.settings))}
         if route == "refresh":
             self.open(self.current, build=True, progress=self.report_progress)
             return {"ok": True, "start": self.start}

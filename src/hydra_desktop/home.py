@@ -1,5 +1,5 @@
 """The desktop's welcome screen: a New project wizard beside the open/recents controls.
-Wizard views come from `new.VIEWS`; themes from `site.THEMES`."""
+Wizard views come from `new.VIEWS`; themes from `themes.THEMES`."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -7,7 +7,7 @@ from pathlib import Path
 from markupsafe import Markup
 
 from hydra import templating
-from hydra.wiki import site
+from hydra.wiki.look import themes
 from hydra_desktop import look as desktop_look, new as desktop_new
 
 PAGES = templating.for_package("hydra_desktop")      # hydra_desktop/pages/
@@ -73,8 +73,8 @@ def _view_cards() -> list[dict]:
 
 
 def _theme_cards() -> list[dict]:
-    return [{"name": name, "checked": name == site.DEFAULT_THEME,
-             "dots": [t["bg"], t["head"], t["link"], t["warnline"]]} for name, t in site.THEMES.items()]
+    return [{"name": name, "checked": name == themes.DEFAULT_THEME,
+             "dots": [t["bg"], t["head"], t["link"], t["warnline"]]} for name, t in themes.THEMES.items()]
 
 
 def render_home(recent: list[str], current: Path | None, token: str, start: str = "/", auto_open: str | None = None,

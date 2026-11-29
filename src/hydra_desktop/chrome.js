@@ -4,11 +4,11 @@
    review, rules, sources, files), sign; behind the menu a version tag, amending the last save, and History
    (recent saves: restore to one, tag one). Every write is a history step or asked for by name. */
 (() => {
-    const bar = document.getElementById('hydra-windowbar');
-    if (!bar || window.__hydraSave) return;
+    const bar = document.getElementById('hydra-windowbar');           // the window bar, or (Bar: Desktop) the taskbar, whose launcher carries Save and Archives
+    if ((!bar && !document.getElementById('hydra-taskbar')) || window.__hydraSave) return;
     window.__hydraSave = true;
-    const nav = bar.querySelector('.window-nav');
-    if (!nav) return;
+    const nav = bar && bar.querySelector('.window-nav');
+    if (bar && !nav) return;
 
     const style = document.createElement('style');
     style.textContent = `
@@ -17,9 +17,10 @@
 #hydra-windowbar .window-save[hidden]{display:none}
 #hydra-windowbar .window-save button{width:34px;padding:0;justify-content:center;display:flex;align-items:center;font:inherit;position:relative}
 #hydra-windowbar .window-save svg{width:17px;height:17px;stroke-width:1.1}
-#hydra-windowbar .window-save[data-dirty] button{color:var(--accent,#586c50)}
-#hydra-windowbar .window-save[data-dirty] button::after{content:"";position:absolute;top:calc(50% - 10px);right:5px;width:6px;height:6px;border-radius:50%;background:currentColor}
-#hydra-windowbar .window-save[data-busy] button{animation:hs-pulse 1s ease-in-out infinite alternate}
+html[data-unsaved] #hydra-windowbar .window-save button{color:var(--accent,#586c50)}
+html[data-unsaved] :is(#hydra-windowbar .window-save button,#hydra-launcher .lq-save,#hydra-taskbar .tb-start)::after{content:"";position:absolute;top:calc(50% - 10px);right:5px;width:6px;height:6px;border-radius:50%;background:var(--accent,#586c50)}
+#hydra-launcher .lq-save{position:relative}
+html[data-saving] :is(#hydra-windowbar .window-save button,#hydra-launcher .lq-save){animation:hs-pulse 1s ease-in-out infinite alternate}
 @keyframes hs-pulse{to{opacity:.35}}
 #hydra-windowbar .window-title{visibility:hidden}
 #hydra-windowbar .window-archives{display:flex;align-items:center;justify-content:center;align-self:stretch;flex:none;width:34px;padding:0;border-radius:0}
@@ -27,11 +28,11 @@
 #hydra-windowbar .window-brand{cursor:pointer;app-region:no-drag;-webkit-app-region:no-drag}
 #hydra-windowbar .window-brand:focus-visible,#hydra-windowbar .window-archives:focus-visible{outline:2px solid var(--accent,#586c50);outline-offset:-2px}
 #hydra-windowbar .window-brand:hover{opacity:.8}
-#hydra-windowbar .arch-menu{position:fixed;z-index:2147483640;display:flex;gap:2px;padding:3px;background:var(--panel,#fff);border:1px solid var(--line,#d6d4ce);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.18);app-region:no-drag;-webkit-app-region:no-drag}
-#hydra-windowbar .arch-menu[hidden]{display:none}
-#hydra-windowbar .arch-menu button{display:grid;place-items:center;width:32px;height:30px;padding:0;border:0;border-radius:6px;background:none;color:var(--ink,#222);cursor:pointer}
-#hydra-windowbar .arch-menu button:hover,#hydra-windowbar .arch-menu button:focus-visible{background:var(--tint,rgba(0,0,0,.07));color:var(--accent,#586c50);outline:none}
-#hydra-windowbar .arch-menu svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.arch-menu{position:fixed;z-index:2147483640;display:flex;gap:2px;padding:3px;background:var(--panel,#fff);border:1px solid var(--line,#d6d4ce);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.18);app-region:no-drag;-webkit-app-region:no-drag}
+.arch-menu[hidden]{display:none}
+.arch-menu button{display:grid;place-items:center;width:32px;height:30px;padding:0;border:0;border-radius:6px;background:none;color:var(--ink,#222);cursor:pointer}
+.arch-menu button:hover,.arch-menu button:focus-visible{background:var(--tint,rgba(0,0,0,.07));color:var(--accent,#586c50);outline:none}
+.arch-menu svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 #hydra-save{--hs-r:calc(var(--radius,12px) * .6);position:fixed;inset:0;z-index:2147483640;display:flex;align-items:flex-start;justify-content:center;padding:calc(var(--windowbar-height,64px) + .25rem) 1rem 1rem;background:color-mix(in srgb,var(--ink,#242421) 26%,transparent);font:14px/1.45 var(--sans,system-ui,sans-serif);color:var(--ink,#242421)}
 #hydra-save *{box-sizing:border-box}
 #hydra-save .hs{position:relative;width:min(46rem,100%);max-height:100%;display:flex;flex-direction:column;background:var(--panel,#f6f5f1);border:1px solid var(--line,#d6d4ce);border-radius:var(--radius,12px);box-shadow:0 18px 48px -12px rgba(0,0,0,.32),0 2px 6px rgba(0,0,0,.08)}
@@ -118,23 +119,30 @@
 `;
     document.documentElement.append(style);
 
+    /* One Save and one Archives for both places that carry them (the window bar here, the taskbar's launcher in taskbar.js): the icons, the
+       unsaved mark (html[data-unsaved]), the dialog and the picker are defined once, and the launcher reaches them through HydraDesk. */
+    const SAVE_ICON = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true"><path d="M2 1.5h6.5L10.5 3.5V10.5H2z"/><path d="M4 1.5v3h4v-3M4 10.5V7h4v3.5"/></svg>';
+    const ARCHIVES_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z"/><path d="M9 5a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z"/><path d="M5 8h4"/><path d="M9 16h4"/><path d="M13.803 4.56l2.184 -.53c.562 -.135 1.133 .19 1.282 .732l3.695 13.418a1.02 1.02 0 0 1 -.634 1.219l-.133 .041l-2.184 .53c-.562 .135 -1.133 -.19 -1.282 -.732l-3.695 -13.418a1.02 1.02 0 0 1 .634 -1.219l.133 -.041z"/><path d="M14 9l4 -1"/><path d="M16 16l3.923 -.98"/></svg>';
+    const desk = window.HydraDesk = {saveIcon: SAVE_ICON, archivesIcon: ARCHIVES_ICON, writable: false, dirty: false};
+    const announce = () => window.dispatchEvent(new Event('hydra-desk'));
+
     const holder = document.createElement('span');
     holder.className = 'window-save';
     holder.hidden = true;
     holder.setAttribute('data-webview-ignore', '');
-    holder.innerHTML = '<button type="button" data-action="save" title="Save" aria-label="Save"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1.5h6.5L10.5 3.5V10.5H2z"/><path d="M4 1.5v3h4v-3M4 10.5V7h4v3.5"/></svg></button>';
-    nav.after(holder);
+    holder.innerHTML = `<button type="button" data-action="save" title="Save" aria-label="Save">${SAVE_ICON}</button>`;
+    if (nav) nav.after(holder);
     /* Archives (owner BJ3): an icon right of Save, the size of Save, back to the archives' landing page (the shell draws it as text at the right) */
-    const shelf = bar.querySelector('.archives-link');
+    const shelf = bar && bar.querySelector('.archives-link');
     if (shelf && !shelf.classList.contains('window-archives')) {
         shelf.className = 'archives-link window-archives';
         shelf.title = 'Archives';
         shelf.setAttribute('aria-label', 'Archives');
-        shelf.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z"/><path d="M9 5a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1z"/><path d="M5 8h4"/><path d="M9 16h4"/><path d="M13.803 4.56l2.184 -.53c.562 -.135 1.133 .19 1.282 .732l3.695 13.418a1.02 1.02 0 0 1 -.634 1.219l-.133 .041l-2.184 .53c-.562 .135 -1.133 -.19 -1.282 -.732l-3.695 -13.418a1.02 1.02 0 0 1 .634 -1.219l.133 -.041z"/><path d="M14 9l4 -1"/><path d="M16 16l3.923 -.98"/></svg>';
+        shelf.innerHTML = ARCHIVES_ICON;
         holder.after(shelf);
     }
     /* Home (owner BM3): the brand is the button to the startup page */
-    const brand = bar.querySelector('.window-brand');
+    const brand = bar && bar.querySelector('.window-brand');
     if (brand) {
         brand.setAttribute('role', 'link');
         brand.tabIndex = 0;
@@ -147,38 +155,39 @@
     }
     /* Archives menu (owner BM3): the books button drops down open-a-folder and open-a-file. The picker, the load bar and the
        "needs a build" question are the archives page's own, which opens with ?pick=folder|file and runs them there. */
-    const shelfBtn = bar.querySelector('.window-archives');
+    const shelfBtn = bar && bar.querySelector('.window-archives');
+    const pick = document.createElement('div');
+    pick.className = 'arch-menu';
+    pick.hidden = true;
+    pick.setAttribute('role', 'menu');
+    pick.setAttribute('data-webview-ignore', '');
+    const item = (kind, label, path) => `<button type="button" role="menuitem" data-pick="${kind}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
+    pick.innerHTML = item('folder', 'Open archive folder', '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>')
+        + item('file', 'Open .hydra file', '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/>');
+    document.body.append(pick);
+    const shut = () => { pick.hidden = true; if (shelfBtn) shelfBtn.setAttribute('aria-expanded', 'false'); };
+    /* the picker drops from whatever opened it (the bar's books button, or the launcher's, by its rectangle), above it where it would leave the window */
+    desk.archives = from => {
+        if (!pick.hidden) { shut(); return; }
+        const r = from.getBoundingClientRect ? from.getBoundingClientRect() : from;
+        pick.hidden = false;
+        pick.style.top = (r.bottom + 2 + pick.offsetHeight > innerHeight ? Math.max(4, r.top - pick.offsetHeight - 2) : r.bottom + 2) + 'px';
+        pick.style.left = Math.max(4, Math.min(r.left, innerWidth - pick.offsetWidth - 4)) + 'px';
+        if (shelfBtn && from === shelfBtn) shelfBtn.setAttribute('aria-expanded', 'true');
+        pick.querySelector('button').focus();
+    };
     if (shelfBtn) {
-        const menu = document.createElement('div');
-        menu.className = 'arch-menu';
-        menu.hidden = true;
-        menu.setAttribute('role', 'menu');
-        menu.setAttribute('data-webview-ignore', '');
-        const item = (kind, label, path) => `<button type="button" role="menuitem" data-pick="${kind}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg></button>`;
-        menu.innerHTML = item('folder', 'Open archive folder', '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>')
-            + item('file', 'Open .hydra file', '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/>');
-        bar.append(menu);
-        const shut = () => { menu.hidden = true; shelfBtn.setAttribute('aria-expanded', 'false'); };
         shelfBtn.setAttribute('aria-haspopup', 'menu');
         shelfBtn.setAttribute('aria-expanded', 'false');
-        shelfBtn.addEventListener('click', e => {
-            e.preventDefault();
-            if (!menu.hidden) { shut(); return; }
-            const r = shelfBtn.getBoundingClientRect();
-            menu.hidden = false;
-            menu.style.top = (r.bottom + 2) + 'px';
-            menu.style.left = Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 4)) + 'px';
-            shelfBtn.setAttribute('aria-expanded', 'true');
-            menu.querySelector('button').focus();
-        });
-        menu.addEventListener('click', e => {
-            const b = e.target.closest('button[data-pick]');
-            if (b) location.assign('/_desktop/?pick=' + b.dataset.pick);
-        });
-        document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target) && !shelfBtn.contains(e.target)) shut(); }, true);
-        document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { shut(); shelfBtn.focus(); } });
-        window.addEventListener('blur', shut);
+        shelfBtn.addEventListener('click', e => { e.preventDefault(); desk.archives(shelfBtn); });
     }
+    pick.addEventListener('click', e => {
+        const b = e.target.closest('button[data-pick]');
+        if (b) location.assign('/_desktop/?pick=' + b.dataset.pick);
+    });
+    document.addEventListener('pointerdown', e => { if (!pick.hidden && !pick.contains(e.target) && !(shelfBtn && shelfBtn.contains(e.target))) shut(); }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pick.hidden) { shut(); if (shelfBtn) shelfBtn.focus(); } });
+    window.addEventListener('blur', shut);
     const button = holder.querySelector('button');
 
     const getJson = async path => {
@@ -197,9 +206,13 @@
         if (document.visibilityState !== 'visible') return;
         try {
             const p = await getJson('/_desktop/pending?brief=1');
-            holder.hidden = !p.writable;
-            holder.toggleAttribute('data-dirty', !!p.dirty);
-            button.title = p.dirty ? 'Save (Ctrl+S)' : 'Save';
+            const changed = desk.writable !== !!p.writable || desk.dirty !== !!p.dirty;
+            desk.writable = !!p.writable;
+            desk.dirty = !!p.dirty;
+            holder.hidden = !desk.writable;
+            document.documentElement.toggleAttribute('data-unsaved', desk.dirty);
+            button.title = desk.dirty ? 'Save (Ctrl+S)' : 'Save';
+            if (changed) announce();
         } catch (e) { /* the bar works without it */ }
     };
     poll();
@@ -264,12 +277,12 @@
         if (!overlay) return;
         overlay.remove();
         overlay = null;
-        button.focus();
+        (bar ? button : document.querySelector('#hydra-taskbar .tb-start')).focus();
         if (stale) {                                   // discards or a restore changed the files: build once, then show them
             stale = false;
-            holder.setAttribute('data-busy', '');
+            document.documentElement.setAttribute('data-saving', '');
             try { await post('/_desktop/refresh', {}); } catch (e) { /* the next open shows the error */ }
-            holder.removeAttribute('data-busy');
+            document.documentElement.removeAttribute('data-saving');
             location.reload();
             return;
         }
@@ -333,7 +346,9 @@
                 draft.version = null;
                 held.records.clear();
                 held.files.clear();
-                holder.removeAttribute('data-dirty');
+                desk.dirty = false;
+                document.documentElement.removeAttribute('data-unsaved');
+                announce();
                 close();
             } catch (e) { fail(e); ok.disabled = false; }
         });
@@ -629,14 +644,14 @@
         await showSave();
         if (!p) close();
     };
-    window.hydraSaveOpen = open;
+    window.hydraSaveOpen = desk.open = open;
     button.addEventListener('click', open);
     document.addEventListener('keydown', ev => {
         if (ev.key === 'Escape' && overlay) {
             ev.preventDefault();
             if (menu) { menu.remove(); menu = null; } else close();
         }
-        if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 's' && !holder.hidden) {
+        if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 's' && desk.writable) {
             ev.preventDefault();
             open();
         }

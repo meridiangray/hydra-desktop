@@ -44,11 +44,10 @@ def start(view) -> str:
 def create(dest, name: str, view: str = "wiki", theme: str = "") -> Path:
     """A new archive at `dest` (new or empty folder) with its view and theme recorded."""
     from hydra.cli import init  # lazy: startup
-    from hydra.wiki import site  # lazy: startup
+    from hydra.wiki.look import themes  # lazy: startup
     if view not in VIEWS:
         raise ValueError(f"view must be one of {', '.join(VIEWS)}")
-    if theme and theme not in site.THEMES:
-        from hydra.wiki.look import themes  # lazy: startup
+    if theme and theme not in themes.THEMES:
         if theme not in themes.catalog():
             raise ValueError(f"no theme {theme!r} (hydra-ctl wiki themes lists them)")
     dest = Path(dest).expanduser()
@@ -56,7 +55,7 @@ def create(dest, name: str, view: str = "wiki", theme: str = "") -> Path:
         raise ValueError(f"{dest.parent} does not exist")
     init.create(dest, name)
     wiki = dest / layout.UNIVERSE_WIKI
-    wiki.write_text(f"view: {view}\ntheme:\n  base: {theme or site.DEFAULT_THEME}\n", encoding="utf-8")
+    wiki.write_text(f"view: {view}\ntheme:\n  base: {theme or themes.DEFAULT_THEME}\n", encoding="utf-8")
     return dest
 
 

@@ -15,6 +15,16 @@ set(HYDRA_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../../hydra-git/src/hydra" CACHE PATH
     "hydra's package folder (hydra-git/src/hydra): the window bar is read from its wiki/assets/windowbar.js")
 file(READ "${HYDRA_SRC}/wiki/assets/windowbar.js" HYDRA_DESKTOP_CHROME)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${HYDRA_SRC}/wiki/assets/windowbar.js")
+# MSVC caps one string literal near 16 KB: cut the bar into pieces it joins back together.
+string(LENGTH "${HYDRA_DESKTOP_CHROME}" _chrome_len)
+set(HYDRA_DESKTOP_CHROME_PIECES "")
+set(_pos 0)
+while(_pos LESS _chrome_len)
+    string(SUBSTRING "${HYDRA_DESKTOP_CHROME}" ${_pos} 8000 _piece)
+    string(APPEND HYDRA_DESKTOP_CHROME_PIECES "R\"hydra(${_piece})hydra\"
+")
+    math(EXPR _pos "${_pos} + 8000")
+endwhile()
 configure_file(chrome.hpp.in chrome.hpp @ONLY)
 
 add_executable(hydra-desktop-shell main.cpp)

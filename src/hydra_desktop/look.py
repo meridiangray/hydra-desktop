@@ -12,7 +12,7 @@ import os
 import re
 from pathlib import Path
 
-from hydra.wiki import site
+from hydra.wiki.look import themes
 
 KEYS = ("bg", "ink", "muted", "line", "soft", "head", "headink", "link", "visited", "red", "warn", "warnline", "panel",
         "input", "chip", "accent", "accent2", "radius", "serif", "sans")
@@ -22,7 +22,7 @@ MAX_BODY = 16384
 
 
 def _theme_values(name: str) -> dict:
-    return {k: str(v) for k, v in site.THEMES[name].items() if k in KEYS}
+    return {k: str(v) for k, v in themes.THEMES[name].items() if k in KEYS}
 
 
 DEFAULT = {"theme": "light", "mode": "light", "vars": _theme_values("light")}

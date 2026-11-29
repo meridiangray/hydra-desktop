@@ -1,0 +1,10 @@
+# Line endings are LF everywhere, on every OS, as in hydra-git and hydra-mcp.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.pdf binary
+*.hydra binary

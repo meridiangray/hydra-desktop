@@ -14,6 +14,11 @@ requires-python = ">=3.11"
 # open-hydra is not on PyPI: install it from https://github.com/meridiangray/open-hydra alongside this (see README)
 dependencies = ["open-hydra"]
 
+[project.urls]
+Homepage = "https://github.com/meridiangray/hydra-desktop"
+Source = "https://github.com/meridiangray/hydra-desktop"
+Issues = "https://github.com/meridiangray/hydra-desktop/issues"
+
 [project.scripts]
 hydra-desktop = "hydra_desktop.app:main"
 

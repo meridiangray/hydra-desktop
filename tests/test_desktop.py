@@ -31,7 +31,7 @@ def test_desktop_serves_existing_wiki_and_closes_with_shell(tmp_path, monkeypatc
             html = response.read().decode()
         assert "Old King" in html
         assert "@view-transition{navigation:auto}" in html
-        assert "hydra-windowbar" not in html
+        assert "windowbar.js" not in html                  # the desktop draws its own bar (the name may appear in the still-transition CSS)
         with urllib.request.urlopen(args[1] + "wiki.css", timeout=5) as response:
             assert response.headers.get_content_type() == "text/css"
         return 0
@@ -172,13 +172,13 @@ def test_welcome_switches_archives_and_preserves_current_on_error(tmp_path):
 
 
 def test_the_wikis_caching_reaches_the_window(tmp_path):
-    """Owner 2026-11-20 ("no needless lag"): the window keeps the wiki's hashed assets; pages stay no-store."""
+    """Owner 2026-11-20 ("no needless lag"): the window keeps the wiki's hashed assets; pages revalidate (no-cache, B123: a stale page never shows, back/forward stays quick)."""
     root = dynasty(tmp_path)
     with running_app(tmp_path) as (app, url):
         assert request(url, app, "open", {"path": str(root)})[0] == 200
         with urllib.request.urlopen(url + "/", timeout=5) as response:
             page = response.read().decode()
-            assert response.headers["Cache-Control"] == "no-store"
+            assert response.headers["Cache-Control"] == "no-cache"
         asset = re.search(r"/a/[\w-]+\.[0-9a-f]{8}\.(?:js|css)", page).group(0)
         with urllib.request.urlopen(url + asset, timeout=5) as response:
             assert "immutable" in response.headers["Cache-Control"]
@@ -403,7 +403,7 @@ def get_json(url):
 
 
 def test_save_endpoints_pending_and_save(tmp_path):
-    from hydra.archive import history
+    from hydra.archive.history import store as history
     root = dynasty(tmp_path)
     with running_app(tmp_path) as (app, url):
         assert get_json(url + "/_desktop/pending") == {"dirty": False, "writable": False}      # nothing open
@@ -500,7 +500,7 @@ def post_desk(url, route, data):
 
 
 def test_save_dialog_routes_plan_hold_tag_discard_log_restore(tmp_path):
-    from hydra.archive import history
+    from hydra.archive.history import store as history
     root = dynasty(tmp_path)
     with running_app(tmp_path) as (app, url):
         assert request(url, app, "open", {"path": str(root)})[0] == 200

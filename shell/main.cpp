@@ -159,6 +159,27 @@ int main(int argc, char **argv)
             regions->put_IsNonClientRegionSupportEnabled(TRUE);
 #endif
         view.inject({.code = hydra_desktop_chrome, .run_at = saucer::script::time::creation, .clearable = false});
+        // F11 full view: the page posts hydra:fullscreen, the shell toggles and reports the state back. Esc does nothing here.
+        view.inject({.code = R"hydra((() => {
+    if (window.__hydraFullscreen) return;
+    window.__hydraFullscreen = true;
+    const apply = on => {
+        const root = document.documentElement;
+        if (!document.getElementById('hydra-fullscreen-style')) {
+            const style = document.createElement('style');
+            style.id = 'hydra-fullscreen-style';
+            style.textContent = 'html[data-hydra-fullscreen] :is(#hydra-windowbar,#hydra-taskbar) .window-controls,html[data-hydra-fullscreen] #hydra-window-resize{display:none!important}';
+            (document.head || root).appendChild(style);
+        }
+        root.toggleAttribute('data-hydra-fullscreen', on);
+    };
+    window.addEventListener('hydra-window-fullscreen', event => apply(!!event.detail));
+    window.addEventListener('keydown', event => {
+        if (event.key !== 'F11' || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+        event.preventDefault();
+        if (!event.repeat) window.saucer.internal.message('hydra:fullscreen');
+    }, true);
+})();)hydra", .run_at = saucer::script::time::creation, .clearable = false});
         window->set_decorations(saucer::window::decoration::partial);
         window->set_title("Hydra");
 #ifdef _WIN32
@@ -180,7 +201,9 @@ int main(int argc, char **argv)
             if (target.scheme() == origin->scheme() && target.host() == origin->host() &&
                 target.port() == origin->port() && !target.user() && !target.password())
                 return saucer::policy::allow;
-            if (navigation.user_initiated() && (target.scheme() == "https" || target.scheme() == "http") &&
+            // an outside web address, or the address of a local archive app (the Documents page's Zotero and Calibre buttons)
+            const auto scheme = target.scheme();
+            if (navigation.user_initiated() && (scheme == "https" || scheme == "http" || scheme == "zotero" || scheme == "calibre") &&
                 !target.user() && !target.password())
                 open_external(target);
             return saucer::policy::block;
@@ -189,7 +212,21 @@ int main(int argc, char **argv)
             const auto text = title.ends_with("Hydra") ? std::string(title) : std::string(title) + " — Hydra";
             window->set_title(text.c_str());
         });
-        view.on<saucer::webview::event::message>([&](std::string_view message) {
+        const auto report_fullscreen = [&] {
+            view.execute(window->fullscreen() ? "dispatchEvent(new CustomEvent('hydra-window-fullscreen',{detail:true}))"
+                                              : "dispatchEvent(new CustomEvent('hydra-window-fullscreen',{detail:false}))");
+        };
+        view.on<saucer::webview::event::load>([&, report_fullscreen](saucer::state state) {
+            if (state == saucer::state::finished && window->fullscreen())
+                report_fullscreen();
+        });
+        view.on<saucer::webview::event::message>([&, report_fullscreen](std::string_view message) {
+            if (message == "hydra:fullscreen")
+            {
+                window->set_fullscreen(!window->fullscreen());
+                report_fullscreen();
+                return saucer::status::handled;
+            }
             constexpr std::string_view prefix = "hydra:chrome:";
             if (!message.starts_with(prefix) || message.size() != prefix.size() + 6)
                 return saucer::status::unhandled;
